@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<title>Transferencia</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e7e9ee; --mute:#8a90a0; --acc:#5b8cff; --bad:#ff6b6b; --ok:#4cd28a; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; display:flex; justify-content:center; }
+  main { width:100%; max-width:640px; padding:48px 20px; }
+  h1 { font-size:20px; margin:0; font-weight:600; letter-spacing:.2px; }
+  h2 { font-size:14px; margin:0; font-weight:600; color:var(--mute); text-transform:uppercase; letter-spacing:.8px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; }
+  input[type=password], textarea { width:100%; background:#0c0e12; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:10px 12px; font:inherit; }
+  textarea { min-height:90px; resize:vertical; }
+  input:focus, textarea:focus { outline:none; border-color:var(--acc); }
+  button { background:var(--acc); color:#fff; border:0; border-radius:8px; padding:9px 16px; font:inherit; font-weight:500; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--mute); border:1px solid var(--line); }
+  button.ghost:hover { color:var(--text); }
+  button.danger { background:transparent; color:var(--bad); border:1px solid var(--line); }
+  button:disabled { opacity:.5; cursor:default; }
+  form { display:flex; gap:8px; margin-top:16px; }
+  .msg { color:var(--mute); min-height:1.5em; margin:10px 0 0; font-size:14px; }
+  .msg.err { color:var(--bad); }
+  header { display:flex; align-items:center; justify-content:space-between; margin-bottom:20px; }
+  .drop { display:flex; flex-direction:column; align-items:center; gap:4px; border:2px dashed var(--line); border-radius:12px; padding:34px 16px; text-align:center; cursor:pointer; transition:border-color .15s, background .15s; }
+  .drop:hover, .drop.over { border-color:var(--acc); background:#5b8cff10; }
+  .drop small { color:var(--mute); }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:28px 0 10px; }
+  .row label { color:var(--mute); font-size:13px; display:flex; align-items:center; gap:6px; margin-left:auto; cursor:pointer; }
+  details { margin-top:14px; }
+  summary { cursor:pointer; color:var(--mute); font-size:14px; }
+  details .card { margin-top:10px; display:flex; flex-direction:column; gap:10px; align-items:flex-end; }
+  ul { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:8px; }
+  li { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; display:flex; align-items:center; gap:12px; }
+  li .info { flex:1; min-width:0; }
+  li .name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  li .sub { color:var(--mute); font-size:13px; }
+  li .acts { display:flex; gap:6px; }
+  li .acts button { padding:6px 10px; font-size:13px; }
+  .empty { color:var(--mute); text-align:center; padding:24px; border:1px dashed var(--line); border-radius:10px; }
+  .up { margin-top:10px; font-size:13px; color:var(--mute); }
+  .bar { height:4px; background:var(--line); border-radius:2px; overflow:hidden; margin-top:4px; }
+  .bar i { display:block; height:100%; width:0; background:var(--acc); transition:width .2s; }
+  .up.done .bar i { background:var(--ok); }
+  .up.fail { color:var(--bad); }
+  code { background:#0c0e12; border:1px solid var(--line); border-radius:6px; padding:8px 10px; display:block; word-break:break-all; font-size:13px; margin-top:8px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+
+  <!-- Acceso -->
+  <section id="login" class="card">
+    <h1>Transferencia</h1>
+    <form id="loginForm" autocomplete="off">
+      <input type="password" id="pass" placeholder="Contraseña" autocomplete="off" required autofocus>
+      <button id="loginBtn">Entrar</button>
+    </form>
+    <p id="loginMsg" class="msg"></p>
+  </section>
+
+  <!-- Configuración inicial (abrir con #setup) -->
+  <section id="setup" class="card" hidden>
+    <h1>Configurar contraseña</h1>
+    <p class="msg">Elige la contraseña. Se calcula aquí, en tu navegador, sin enviarse a ningún sitio.</p>
+    <form id="setupForm" autocomplete="off" style="flex-direction:column">
+      <input type="password" id="sp1" placeholder="Contraseña (mín. 12 caracteres)" minlength="12" required>
+      <input type="password" id="sp2" placeholder="Repítela" minlength="12" required>
+      <button>Generar AUTH_HASH</button>
+    </form>
+    <p id="setupMsg" class="msg"></p>
+    <div id="setupOut" hidden>
+      <p class="msg">Ejecuta en la carpeta <b>worker</b> y pega este valor cuando te lo pida:</p>
+      <code>npx wrangler secret put AUTH_HASH</code>
+      <code id="hashOut"></code>
+    </div>
+  </section>
+
+  <!-- App -->
+  <section id="app" hidden>
+    <header>
+      <h1>Transferencia</h1>
+      <button id="lockBtn" class="ghost">Bloquear</button>
+    </header>
+
+    <label id="drop" class="drop">
+      <input type="file" id="fileInput" multiple hidden>
+      <span>Arrastra archivos aquí o pulsa para elegir</span>
+      <small>Cifrado en tu navegador · máx. <span id="maxMb"></span> MB por archivo · se borran a los 15 min</small>
+    </label>
+    <div id="uploads"></div>
+
+    <details>
+      <summary>Enviar texto o enlace</summary>
+      <div class="card">
+        <textarea id="txt" placeholder="Pega aquí el texto…"></textarea>
+        <button id="sendTxt">Enviar</button>
+      </div>
+    </details>
+
+    <div class="row">
+      <h2>Archivos</h2>
+      <label><input type="checkbox" id="delAfter" checked> Borrar al descargar</label>
+      <button id="refreshBtn" class="ghost" title="Actualizar">↻</button>
+    </div>
+    <ul id="list"></ul>
+  </section>
+
+</main>
+<script>
+"use strict";
+
+// ====== CONFIGURACIÓN ======
+const API = "https://transfer.alfonsodf0804.workers.dev";
+const CHUNK = 20 * 1024 * 1024;   // 20 MB por trozo
+const MAX_CHUNKS = 5;             // debe coincidir con MAX_CHUNKS del Worker
+const ITER = 600000;              // iteraciones PBKDF2
+const IDLE_MS = 10 * 60 * 1000;   // bloqueo automático por inactividad
+// ===========================
+
+const $ = (id) => document.getElementById(id);
+const te = new TextEncoder(), td = new TextDecoder();
+let S = null;          // { token, key } solo en memoria
+let files = [];
+let listTimer = null, tickTimer = null, idleTimer = null;
+
+$("maxMb").textContent = (CHUNK * MAX_CHUNKS) / 1024 / 1024;
+
+// ---------- utilidades ----------
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+function b64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); }
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function fmtSize(n) { if (n < 1024) return n + " B"; if (n < 1048576) return (n / 1024).toFixed(1) + " KB"; return (n / 1048576).toFixed(1) + " MB"; }
+function fmtLeft(s) { s = Math.max(0, s); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+
+// ---------- cripto ----------
+async function derive(pass) {
+  const base = await crypto.subtle.importKey("raw", te.encode(pass), "PBKDF2", false, ["deriveBits", "deriveKey"]);
+  const authBits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: te.encode("transfer-auth-v1"), iterations: ITER, hash: "SHA-256" }, base, 256);
+  const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: te.encode("transfer-enc-v1"), iterations: ITER, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  return { token: hex(authBits), key };
+}
+async function encrypt(data, aad) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: te.encode(aad) }, S.key, data));
+  const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return out;
+}
+async function decrypt(buf, aad) {
+  const u = new Uint8Array(buf);
+  return crypto.subtle.decrypt({ name: "AES-GCM", iv: u.subarray(0, 12), additionalData: te.encode(aad) }, S.key, u.subarray(12));
+}
+
+// ---------- API ----------
+async function api(path, opts = {}) {
+  if (!S) throw new Error("Bloqueado");
+  const r = await fetch(API + path, { ...opts, cache: "no-store", referrerPolicy: "no-referrer", credentials: "omit",
+    headers: { ...(opts.headers || {}), Authorization: "Bearer " + S.token } });
+  if (r.status === 401) { lock("La sesión ya no es válida."); throw new Error("No autorizado"); }
+  if (r.status === 429) throw new Error("Demasiados intentos fallidos; espera 15 min.");
+  if (!r.ok) { const e = new Error((await r.text()) || "Error " + r.status); e.status = r.status; throw e; }
+  return r;
+}
+const postJson = (path, obj) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(obj) });
+
+// ---------- acceso ----------
+$("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const pass = $("pass").value; $("pass").value = "";
+  const m = $("loginMsg"); m.className = "msg"; m.textContent = "Comprobando…"; $("loginBtn").disabled = true;
+  try {
+    const d = await derive(pass);
+    const r = await fetch(API + "/files", { headers: { Authorization: "Bearer " + d.token }, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
+    if (r.status === 401) { m.className = "msg err"; m.textContent = "Contraseña incorrecta."; return; }
+    if (r.status === 429) { m.className = "msg err"; m.textContent = "Demasiados intentos fallidos. Espera 15 minutos."; return; }
+    if (!r.ok) throw new Error(await r.text());
+    S = d; m.textContent = "";
+    $("login").hidden = true; $("app").hidden = false;
+    await render(await r.json());
+    listTimer = setInterval(refresh, 15000);
+    tickTimer = setInterval(tick, 1000);
+    bumpIdle();
+  } catch (err) {
+    m.className = "msg err"; m.textContent = "No se pudo conectar: " + err.message;
+  } finally { $("loginBtn").disabled = false; }
+});
+
+function lock(msg) {
+  S = null; files = [];
+  clearInterval(listTimer); clearInterval(tickTimer); clearTimeout(idleTimer);
+  $("list").replaceChildren(); $("uploads").replaceChildren(); $("txt").value = "";
+  $("app").hidden = true; $("login").hidden = false;
+  $("loginMsg").className = "msg"; $("loginMsg").textContent = msg || "";
+  $("pass").focus();
+}
+$("lockBtn").onclick = () => lock();
+function bumpIdle() { clearTimeout(idleTimer); if (S) idleTimer = setTimeout(() => lock("Bloqueado por inactividad."), IDLE_MS); }
+["pointerdown", "keydown", "dragover"].forEach((ev) => addEventListener(ev, bumpIdle, { passive: true }));
+addEventListener("pagehide", () => lock());
+addEventListener("focus", () => S && refresh());
+
+// ---------- lista ----------
+async function refresh() {
+  if (!S) return;
+  try { const r = await api("/files"); await render(await r.json()); } catch (e) { /* silencioso */ }
+}
+async function render(items) {
+  const out = [];
+  for (const it of items) {
+    let meta;
+    try { meta = JSON.parse(td.decode(await decrypt(unb64(it.m), it.id + ":meta"))); }
+    catch { meta = { name: "(no se pudo descifrar)", type: "", size: it.s }; }
+    out.push({ ...it, meta });
+  }
+  files = out.sort((a, b) => b.exp - a.exp);
+  draw();
+}
+function draw() {
+  const ul = $("list"); ul.replaceChildren();
+  if (!files.length) { const li = document.createElement("div"); li.className = "empty"; li.textContent = "No hay archivos."; ul.append(li); return; }
+  for (const f of files) {
+    const li = document.createElement("li");
+    const info = document.createElement("div"); info.className = "info";
+    const name = document.createElement("div"); name.className = "name"; name.textContent = f.meta.name; name.title = f.meta.name;
+    const sub = document.createElement("div"); sub.className = "sub";
+    const size = document.createElement("span"); size.textContent = fmtSize(f.meta.size) + " · ";
+    const left = document.createElement("span"); left.dataset.exp = f.exp; left.textContent = fmtLeft(f.exp - Math.floor(Date.now() / 1000));
+    sub.append(size, left, document.createTextNode(" restantes"));
+    info.append(name, sub);
+    const acts = document.createElement("div"); acts.className = "acts";
+    if ((f.meta.type || "").startsWith("text/") && f.meta.size < 1048576) {
+      const cp = btn("Copiar", "ghost", () => copyText(f, cp)); acts.append(cp);
+    }
+    const dl = btn("Descargar", "", () => download(f, dl));
+    const rm = btn("Borrar", "danger", () => del(f, rm));
+    acts.append(dl, rm);
+    li.append(info, acts); ul.append(li);
+  }
+}
+function btn(label, cls, fn) { const b = document.createElement("button"); b.textContent = label; if (cls) b.className = cls; b.onclick = fn; return b; }
+function tick() {
+  const now = Math.floor(Date.now() / 1000);
+  let expired = false;
+  document.querySelectorAll("[data-exp]").forEach((el) => { const s = el.dataset.exp - now; el.textContent = fmtLeft(s); if (s <= 0) expired = true; });
+  if (expired) { files = files.filter((f) => f.exp > now); draw(); }
+}
+$("refreshBtn").onclick = refresh;
+
+// ---------- subir ----------
+async function uploadFile(file, name = file.name) {
+  const row = document.createElement("div"); row.className = "up";
+  const label = document.createElement("div"); label.textContent = name;
+  const bar = document.createElement("div"); bar.className = "bar"; const fill = document.createElement("i"); bar.append(fill);
+  row.append(label, bar); $("uploads").append(row);
+  try {
+    const n = Math.max(1, Math.ceil(file.size / CHUNK));
+    if (n > MAX_CHUNKS) throw new Error("supera el tamaño máximo");
+    const { id, exp } = await (await postJson("/upload", { chunks: n, size: file.size })).json();
+    for (let i = 0; i < n; i++) {
+      const buf = await file.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer();
+      const ct = await encrypt(buf, id + ":" + i);
+      await api(`/chunk/${id}/${i}?exp=${exp}`, { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: ct });
+      fill.style.width = ((i + 1) / n * 100) + "%";
+    }
+    const meta = b64(await encrypt(te.encode(JSON.stringify({ name: name.slice(0, 150), type: file.type || "", size: file.size })), id + ":meta"));
+    await postJson(`/commit/${id}`, { m: meta, c: n, s: file.size, exp });
+    row.classList.add("done"); setTimeout(() => row.remove(), 2500);
+    refresh();
+  } catch (e) {
+    if (!S) return;
+    row.classList.add("fail"); label.textContent = name + " — error: " + e.message;
+  }
+}
+async function uploadAll(list) { for (const f of list) { if (!S) return; await uploadFile(f); } }
+$("fileInput").onchange = (e) => { uploadAll([...e.target.files]); e.target.value = ""; };
+const drop = $("drop");
+drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); uploadAll([...e.dataTransfer.files]); });
+addEventListener("dragover", (e) => e.preventDefault());
+addEventListener("drop", (e) => e.preventDefault());
+
+$("sendTxt").onclick = async () => {
+  const t = $("txt").value; if (!t.trim()) return;
+  const d = new Date(), stamp = String(d.getHours()).padStart(2, "0") + String(d.getMinutes()).padStart(2, "0");
+  $("txt").value = "";
+  await uploadFile(new Blob([t], { type: "text/plain;charset=utf-8" }), `texto-${stamp}.txt`);
+};
+
+// ---------- descargar / borrar ----------
+async function fetchPlain(f) {
+  const parts = [];
+  for (let i = 0; i < f.c; i++) {
+    let r;
+    for (let a = 0; ; a++) { try { r = await api(`/chunk/${f.id}/${i}`); break; } catch (e) { if (e.status === 404 && a < 3) { await sleep(3000); continue; } throw e; } }
+    parts.push(await decrypt(await r.arrayBuffer(), f.id + ":" + i));
+  }
+  return parts;
+}
+async function download(f, b) {
+  const old = b.textContent; b.disabled = true; b.textContent = "Descargando…";
+  try {
+    const blob = new Blob(await fetchPlain(f), { type: f.meta.type || "application/octet-stream" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = f.meta.name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    if ($("delAfter").checked) await remove(f);
+  } catch (e) { alert("No se pudo descargar: " + e.message); }
+  finally { b.disabled = false; b.textContent = old; }
+}
+async function copyText(f, b) {
+  try {
+    const parts = await fetchPlain(f);
+    await navigator.clipboard.writeText(td.decode(new Uint8Array(await new Blob(parts).arrayBuffer())));
+    b.textContent = "Copiado";
+    if ($("delAfter").checked) await remove(f);
+  } catch (e) { alert("No se pudo copiar: " + e.message); }
+}
+async function del(f, b) { b.disabled = true; try { await remove(f); } catch (e) { alert(e.message); b.disabled = false; } }
+async function remove(f) {
+  await api(`/files/${f.id}`, { method: "DELETE" });
+  files = files.filter((x) => x.id !== f.id); draw();
+}
+
+// ---------- modo configuración (#setup) ----------
+if (location.hash === "#setup") { $("login").hidden = true; $("setup").hidden = false; }
+$("setupForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const a = $("sp1").value, b = $("sp2").value, m = $("setupMsg");
+  if (a !== b) { m.className = "msg err"; m.textContent = "No coinciden."; return; }
+  m.className = "msg"; m.textContent = "Calculando…";
+  const { token } = await derive(a);
+  $("hashOut").textContent = hex(await crypto.subtle.digest("SHA-256", te.encode(token)));
+  $("sp1").value = $("sp2").value = ""; m.textContent = ""; $("setupOut").hidden = false;
+});
+</script>
+</body>
+</html>
